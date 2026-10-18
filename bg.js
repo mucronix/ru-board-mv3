@@ -76,10 +76,56 @@
 	try {
 		bkst() && fixst()
 	} catch (e) {};
+
+	/* Разовая починка (1.6.25): записи тем с невыровненным start ("951,9/21,…") — выровнять на
+	   начало страницы (шаг 20), номер поста пересчитать. Копия — "bk.align", отметка — "fix.align". */
+	function fixal() {
+		var o = {},
+			n = 0;
+		for (var i = 0; i < l.length; i++) {
+			var k = l.key(i),
+				v = k && k.indexOf("topic.cgi") > -1 ? String(l[k]).split(",") : [];
+			if (v.length > 1 && /^\d+$/.test(v[0]) && +v[0] % 20 && /^\d+\/\d+$/.test(v[1])) {
+				o[k] = l[k];
+				n++
+			}
+		};
+		if (n) {
+			try {
+				l["bk.align"] = JSON.stringify({
+					d: new Date().toISOString(),
+					v: "1.6.25",
+					r: o
+				})
+			} catch (e) {
+				return
+			};
+			for (var k in o) {
+				var v = o[k].split(","),
+					b = v[1].split("/"),
+					sh = +v[0] % 20,
+					p = +v[0] - sh,
+					q = +b[0] + sh;
+				if (q > +b[1]) {
+					p += 20;
+					q -= 20
+				};
+				v[0] = p;
+				v[1] = q + "/" + b[1];
+				l[k] = v.join(",")
+			}
+		};
+		l["fix.align"] = "1"
+	};
+	try {
+		l["fix.align"] || fixal()
+	} catch (e) {};
 	C.onMsg(function(r, sn, sR) {
 		r.ch && (r.ch = r.ch.replace(/&active=.*?&/, "&").replace(/&bm=1(?=&|$)/, ""));
+		/* со страницы одного поста (lim) уже существующую запись не меняем — только создаём новую */
+		var ex = r.ch && l[r.ch] && l[r.ch] != "0";
 		(r.add && !l[r.ch] || (l.na != "true" && r.bm && !l[r.ch])) && (l[r.ch] = "0");
-		if (r.ch && l[r.ch]) {
+		if (r.ch && l[r.ch] && !(r.lim && ex)) {
 			if ((l.na == "true" && l[r.ch]) || (l.na != "true") || r.add) {
 				var mx = (l[r.ch].split(",").length > 1) ? l[r.ch].split(",")[1].split("/")[1] : 20,
 					rpg = +r.pg;
@@ -94,7 +140,10 @@
 					r.lp = (r.mp == 20) ? 0 : 1
 				};
 				if (r.upd) {
-					if (rpg >= +l[r.ch].split(",")[0]) {
+					/* внутри той же страницы отметка назад не двигается */
+					var sv = l[r.ch].split(","),
+						slp = sv.length > 1 ? +sv[1].split("/")[0] || 0 : 0;
+					if (rpg >= +sv[0] && !(+r.pg == +sv[0] && +r.lp < slp)) {
 						l[r.ch] = r.pg + "," + r.lp + "/" + r.mp + "," + r.tl.replace(/\,/g, "&#44;") + "*1*" + r.dp
 					}
 				} else {
@@ -119,7 +168,7 @@
 		if (r.back) {
 			var a = "";
 			for (var i = 0; i < l.length; i++) {
-				if (!!l.key(i) && l.key(i) != "his" && l.key(i) != "bk.topics") {
+				if (!!l.key(i) && l.key(i) != "his" && l.key(i) != "bk.topics" && l.key(i) != "bk.align") {
 					a += l.key(i) + "*" + (l[l.key(i)] || " ") + "**"
 				}
 			};

@@ -1,7 +1,14 @@
 ﻿function __rbppExec(c) {
 	document.dispatchEvent(new CustomEvent("rbpp-exec", {
 		detail: String(c)
-	}))
+	}));
+	/* main.js молча пишет ошибку выполнения в атрибут — выводим её в консоль */
+	var d = document.documentElement,
+		e = d && d.getAttribute("data-rbpp-err");
+	if (e) {
+		console.warn("Ru-Board++: ошибка кода на странице: " + e + "\n" + String(c).slice(0, 120));
+		d.removeAttribute("data-rbpp-err")
+	}
 };
 (function() {
 	var C = HTMLAnchorElement.prototype.click;
@@ -565,21 +572,111 @@ typeof(acsst) == "undefined" && (acsst = []);
 			}
 		};
 
+		/* Размер страницы темы (20/21) — признак темы: хранится по теме в "sx&<forum>&<topic>",
+		   также берётся из записи темы (третье поле, его пишет страница «Закладки»).
+		   Запрос start=99999 — только на topic.cgi и только для темы, где размер неизвестен. */
+		function fsxg(f, t) {
+			var v = l["sx&" + f + "&" + t];
+			if (v == "20" || v == "21") return v;
+			var r = [l["data&" + f + "&" + t], l[f + "&topic=" + t]];
+			for (var i = 0; i < r.length; i++) {
+				var p = r[i] ? r[i].split(",") : [];
+				if (p.length == 3 && (p[2] == "20" || p[2] == "21")) return p[2]
+			};
+			return ""
+		};
+
+		/* Выравнивание start на начало страницы (шаг форума — всегда 20, и при 20, и при 21 посте).
+		   Пост №n на странице, начатой с невыровненного st, — это пост №(n + st % 20) на странице
+		   st - st % 20; если номер вышел за размер страницы sz — это следующая страница.
+		   Возвращает [start, номер поста]. */
+		function fsal(st, n, sz) {
+			st = +st || 0;
+			n = +n || 0;
+			var sh = st % 20,
+				p = st - sh,
+				k = n + sh;
+			if (sh && k > (+sz || 21)) {
+				p += 20;
+				k -= 20
+			};
+			return [p, k]
+		};
+
+		/* Разовая починка (1.6.25): записи о прочитанном с невыровненным start — выровнять.
+		   Перед правкой — копия затронутых записей в "bk.align"; после — отметка "fix.align". */
+		function fstal() {
+			var re = /^(?:last&(\d+)&)?(\d+)&start$/,
+				o = {},
+				n = 0;
+			for (var i = 0; i < l.length; i++) {
+				var k = l.key(i),
+					v = k && re.test(k) ? String(l[k]).split(",") : [];
+				if (v.length > 1 && /^\d+$/.test(v[0]) && +v[0] % 20) {
+					o[k] = l[k];
+					n++
+				}
+			};
+			if (n) {
+				try {
+					l["bk.align"] = JSON.stringify({
+						d: new Date().toISOString(),
+						v: "1.6.25",
+						r: o
+					})
+				} catch (e) {
+					return
+				};
+				for (var k in o) {
+					var m = k.match(re),
+						v = o[k].split(","),
+						f = m[1];
+					for (var j = 0; !f && j < l.length; j++) {
+						var q = (l.key(j) || "").match(/^last&(\d+)&(\d+)&start$/);
+						q && q[2] == m[2] && (f = q[1])
+					};
+					var w = fsal(v[0], v[1], f ? fsxg(f, m[2]) : "");
+					v[0] = w[0];
+					v[1] = w[1];
+					m[1] && v.length > 3 && (v[3] = w[0] / 20 + 1);
+					l[k] = v.join(",")
+				}
+			};
+			l["fix.align"] = "1"
+		};
+
 		function sxr() {
 			s.pt = 0;
 			rul();
 			rup();
-			var xhr = new XMLHttpRequest();
-			xhr.onreadystatechange = function() {
-				if (xhr.readyState == 4) {
-					if (xhr.status == 200) {
-						s.sxr = (xhr.responseText.match(/class=post/gi)) ? 21 : 20;
-						xhr = null
-					}
-				}
+			var t = location.href.match(/forum=(\d+).*?[?&]topic=(\d+)/);
+			if (!t) return;
+			var k = "sx&" + t[1] + "&" + t[2],
+				v = fsxg(t[1], t[2]);
+			if (v) {
+				s.sxr = v;
+				return
 			};
-			xhr.open("GET", location.href.match(/.*topic=\d*/) + "&start=99999", !0);
-			xhr.send()
+			if (!location.href.match(/\/topic\.cgi\?/)) return;
+
+			function q() {
+				if (!location.href.match("limit=") && document.querySelectorAll(".post").length == 21) {
+					l[k] = s.sxr = 21;
+					return
+				};
+				var xhr = new XMLHttpRequest();
+				xhr.onreadystatechange = function() {
+					if (xhr.readyState == 4) {
+						if (xhr.status == 200) {
+							l[k] = s.sxr = (xhr.responseText.match(/class=post/gi)) ? 21 : 20;
+							xhr = null
+						}
+					}
+				};
+				xhr.open("GET", location.href.match(/.*topic=\d*/) + "&start=99999", !0);
+				xhr.send()
+			};
+			document.readyState == "loading" ? document.addEventListener("DOMContentLoaded", q) : q()
 		};
 
 		function fzoom(a) {
@@ -866,6 +963,9 @@ typeof(acsst) == "undefined" && (acsst = []);
 				clearInterval(T0);
 				var dlh = location.href,
 					pass = g_c("apasswordcookie");
+				try {
+					l["fix.align"] || fstal()
+				} catch (e) {};
 				document.onmouseover = function(e) {
 					var a = (e.target.tagName == "A") ? e.target : pN(e.target, 1);
 					if (a.href) {
@@ -1265,15 +1365,19 @@ typeof(acsst) == "undefined" && (acsst = []);
 											npp = mx & 1;
 
 										function mes() {
+											/* страница одного поста («Пост № N», &limit=) отметку о прочитанном не меняет */
+											if (/[?&]limit=/.test(dlh)) return;
 											if (acp > npp) {
 												var a = "last&" + b0.match(/forum=(\d*&)/)[1],
 													at = new Date();
 												a3 = at.toLocaleDateString() + " - " + at.toTimeString().substr(0, 8), ft = b0.match(/forum=(\d*&).*topic=(\d*)/), pg = document.title.match(/\[(.+)\]/);
 												n = b1.length;
+												/* b1[n - 1] уже выровнен, sh — сдвиг адреса; пишем начало страницы и номер поста на ней */
+												var w = fsal(+b1[n - 1] + (sh || 0), acp, +s.sxr || +mx);
 												if (b1[n - 2].match(/^\d+&start$/) && b1[n - 1].match(/^\d+$/) && (l.blast == "true" && l["data&" + ft[1] + ft[2]] || l.blast != "true")) {
-													l[a + b1[n - 2]] = [b1[n - 1], acp, a3, (pg ? pg[1] : 1)];
+													l[a + b1[n - 2]] = [w[0], w[1], a3, (sh ? w[0] / 20 + 1 : (pg ? pg[1] : 1))];
 													l["title&" + ft[1] + ft[2]] = document.title.match("(.*)::")[1];
-													l.dol ? rls(b1[n - 2]) : l[b1[n - 2]] = [b1[n - 1], acp];
+													l.dol ? rls(b1[n - 2]) : l[b1[n - 2]] = [w[0], w[1]];
 													if (!l[a + b1[n - 2]]) {
 														alert("Ошибка записи в локальное хранилище!\nВозможно оно переполнено.")
 													}
@@ -1291,13 +1395,14 @@ typeof(acsst) == "undefined" && (acsst = []);
 														l[dpp] = "1," + v + lcp;
 														l.dol ? rls(pp) : l[pp] = "1," + v + lcp;
 														dc = pn.innerText.match(/(\d{2}:.{13})$/)[1];
-														var p = b1[b1.length - 1];
+														var p = sh ? w[0] : b1[b1.length - 1],
+															pl = sh ? w[1] : acp;
 														setTimeout(function() {
 															chrome[roe].sendMessage({
 																bm: 1,
 																ch: dlh.match(/.*&topic=\d+/)[0],
 																pg: p,
-																lp: acp,
+																lp: pl,
 																tl: tl,
 																dp: dc,
 																mp: s.sxr || mx
@@ -1345,9 +1450,11 @@ typeof(acsst) == "undefined" && (acsst = []);
 													falert("Подсчёт постов - " + acp, 0);
 													xn = x[i].text;
 													x[i].setAttribute("id", acp);
-													var bt = document.querySelectorAll(".bottomline")[acp - 1].querySelector(".tpc"),
+													/* нет строки под постом или .blp — подпись этого поста не перестраиваем, пост считаем дальше */
+													var bl = document.querySelectorAll(".bottomline")[acp - 1],
+														bt = bl && bl.querySelector(".tpc"),
 														bc = document.querySelectorAll(".blp")[acp - 1],
-														bn = bc.childNodes[7],
+														bn = bt && bc ? bc.childNodes[7] : null,
 														PM = pN(x[i], 1);
 													if (bn) {
 														bn = bc.childNodes[7].text == "ICQ";
@@ -1362,7 +1469,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 													};
 													l.ifrd == "true" && (PM.innerHTML += "<a id='frd' class='tpc' title='" + xn + "\nДобавить / удалить' href='" + v0 + "'>Друг</a>");
 													PM.innerHTML += " <a id='piu' class='tpc' title='" + xn + "\nДобавить / удалить описание' href='" + v0 + "'>!</a>";
-													PM.textContent.match("BANNED") && (PM.innerHTML = PM.innerHTML.replace(/(BANNED)/, "<span class='red'>$1</span>"), PM.nextElementSibling.querySelector(".post").style.opacity = ".3");
+													PM.textContent.match("BANNED") && (PM.innerHTML = PM.innerHTML.replace(/(BANNED)/, "<span class='red'>$1</span>"), PM.nextElementSibling && PM.nextElementSibling.querySelector(".post") && (PM.nextElementSibling.querySelector(".post").style.opacity = ".3"));
 													PM.innerHTML += "<br><br>";
 													l.hlu == "true" ? PM.innerHTML += "<div class='hlu'>нет данных</div><br><br>" : "<br><br>";
 													PM.innerHTML += "<div class='status'></div><br><br>";
@@ -1385,7 +1492,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 													} else {
 														delete l.av
 													};
-													if (!x[i].textContent.match(nm) && p.textContent.match(nm)) {
+													if (p && !x[i].textContent.match(nm) && p.textContent.match(nm)) {
 														np++;
 														snpost.push(acp)
 													}
@@ -1533,11 +1640,13 @@ typeof(acsst) == "undefined" && (acsst = []);
 													tl = document.title.match(/(.+?)\s::/)[1],
 													pg = dlh.match(/&start=(\d+)/);
 												dp = pn.innerText.match(/(\d{2}:.{13})$/)[1];
+												var w = fsal(pg ? pg[1] : 0, acp, +s.sxr || +mx);
 												chrome[roe].sendMessage({
+													lim: /[?&]limit=/.test(dlh) ? 1 : 0,
 													add: 1,
 													ch: dlh.match(/.*&topic=\d+/)[0],
-													pg: pg ? pg[1] : "0",
-													lp: acp,
+													pg: String(w[0]),
+													lp: w[1],
 													tl: tl,
 													dp: dp,
 													mp: s.sxr
@@ -1548,7 +1657,8 @@ typeof(acsst) == "undefined" && (acsst = []);
 										setTimeout(function() {
 											var sp = document.querySelectorAll("span.tpc"),
 												pn = sp[acp - 1] || sp[sp.length - 1];
-											if (!pn) {
+											/* страница одного поста («Пост № N», &limit=) запись фона не трогает */
+											if (!pn || /[?&]limit=/.test(dlh)) {
 												return
 											};
 											var da = pn.querySelector("a.tpc[href*='java']"),
@@ -1558,12 +1668,14 @@ typeof(acsst) == "undefined" && (acsst = []);
 												pg = dlh.match(/&start=(\d+)/);
 											var dm = pn.innerText.match(/(\d{2}:.{13})$/);
 											dp = dm ? dm[1] : dp;
+											/* в запись фона — начало страницы и номер поста на ней (и для «Пост № N» с limit=1) */
+											var w = fsal(pg ? pg[1] : 0, acp || document.querySelectorAll("span.tpc").length, +s.sxr || +mx);
 											chrome[roe].sendMessage({
 												upd: 1,
 												add: /action=maillist|forum=bm/.test(document.referrer) ? 1 : 0,
 												ch: dlh.match(/.*&topic=\d+/)[0],
-												pg: pg ? pg[1] : "0",
-												lp: acp || document.querySelectorAll("span.tpc").length,
+												pg: String(w[0]),
+												lp: w[1],
 												tl: tl,
 												dp: dp,
 												mp: s.sxr
@@ -2000,7 +2112,8 @@ typeof(acsst) == "undefined" && (acsst = []);
 											s.npost ? fcp(s.npost, "style='color:#f00!important'") : o.innerHTML += "<br>";
 											o.innerHTML += "Постов на странице - " + acp;
 											var b0 = dlh,
-												b1 = b0.split("#")[0].split("=");
+												b1 = b0.split("#")[0].split("="),
+												sh = 0;
 											if (!b0.match("&start=")) {
 												b0 = b0.split("&topic")[0] + "&topic=" + b1[b1.length - 1] + "&start=0";
 												if (b0.split("#")[1]) {
@@ -2008,14 +2121,21 @@ typeof(acsst) == "undefined" && (acsst = []);
 												}
 											};
 											b1 = b0.split("#")[0].split("=");
+											/* невыровненный start (ссылка не на начало страницы): сравниваем по началу страницы,
+											   номер поста из записи на этой странице — со сдвигом sh */
+											if (b1[b1.length - 2].match(/^\d+&start$/) && /^\d+$/.test(b1[b1.length - 1])) {
+												sh = +b1[b1.length - 1] % 20;
+												b1[b1.length - 1] = String(+b1[b1.length - 1] - sh)
+											};
 											var lb1 = l["last&" + b0.match(/forum=(\d*&)/)[1] + b1[b1.length - 2]] || l[b1[b1.length - 2]],
+												lk = lb1 ? +lb1.split(",")[1] - sh : 0,
 												tl = document.title.match(/(.+?)\s::/)[1];
 											if (lb1) {
 												var d = dlh.split("#");
-												if (b1[b1.length - 1] == lb1.split(",")[0] && g(lb1.split(",")[1])) {
+												if (b1[b1.length - 1] == lb1.split(",")[0] && g(lk)) {
 													if (d[1] == "lt" || d.length == 1) {
 														setTimeout(function() {
-															g(lb1.split(",")[1]).scrollIntoView(!0);
+															g(lk).scrollIntoView(!0);
 															window.scrollBy(0, -25)
 														}, 50)
 													};
@@ -2023,15 +2143,15 @@ typeof(acsst) == "undefined" && (acsst = []);
 														var im = document.createElement("div");
 														im.id = "lppic";
 														im.title = "Последний прочитанный пост";
-														iB(pN(g(lb1.split(",")[1]), 1), im)
+														iB(pN(g(lk), 1), im)
 													} else {
-														pN(g(lb1.split(",")[1]), 1).innerHTML += l.slp == "true" ? "<p class='lp00'>последний прочитанный пост</p><br>" : "<p class='lp0'><span class='lp' title='Последний прочитанный пост'>ПРОЧИТАНО!</span></p><br><br>";
-														o.innerHTML += "<br>Новых постов на странице - <span style='color: #0f0'>" + (acp - lb1.split(",")[1]) + "</span>"
+														pN(g(lk), 1).innerHTML += l.slp == "true" ? "<p class='lp00'>последний прочитанный пост</p><br>" : "<p class='lp0'><span class='lp' title='Последний прочитанный пост'>ПРОЧИТАНО!</span></p><br><br>";
+														o.innerHTML += "<br>Новых постов на странице - <span style='color: #0f0'>" + (acp - lk) + "</span>"
 													};
 													mes();
 													var lhp = l.hp;
 													if (lhp) {
-														for (var i = 1; i < (lb1.split(",")[1]); i++) {
+														for (var i = 1; i < lk; i++) {
 															var b = pN(g(i), 2);
 															sd(pN(b, 4), lhp);
 															pN(b, 1).firstChild.lastChild.style.width = "2000px"
@@ -2046,7 +2166,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 														} else {
 															hidep.innerHTML = "Развернуть"
 														};
-														for (var i = 1; i < (lb1.split(",")[1]); i++) {
+														for (var i = 1; i < lk; i++) {
 															var b = pN(g(i), 2);
 															sd(pN(b, 4), a);
 															pN(b, 1).firstChild.lastChild.style.width = "2000px"
@@ -2057,8 +2177,18 @@ typeof(acsst) == "undefined" && (acsst = []);
 													sd(hidep);
 													b1[b1.length - 1] == lb1.split(",")[0] && acp > npp && (o.innerHTML += "<hr><span style='color: #fa0'>Последний прочитанный пост не найден</span>", mes())
 												};
-												var r1 = document.referrer.split("#")[0].split("="),
-													h = dlh.split("#");
+												var rf = document.referrer.split("#")[0],
+													r1 = rf.split("="),
+													h = dlh.split("#"),
+													rt = rf.match(/forum=(\d+).*?[?&]topic=(\d+)/),
+													ct = dlh.match(/forum=(\d+).*?[?&]topic=(\d+)/);
+												if (!/&start=/.test(rf)) {
+													/* пришли с первой страницы этой же темы (адрес без &start=) — это start=0, а не номер темы */
+													/\/topic\.cgi\?/.test(rf) && rt && ct && rt[1] == ct[1] && rt[2] == ct[2] && (r1[r1.length - 1] = "0")
+												} else {
+													/* пришли с невыровненной страницы — сравниваем по её началу */
+													/^\d+&start$/.test(r1[r1.length - 2] || "") && /^\d+$/.test(r1[r1.length - 1]) && (r1[r1.length - 1] = String(r1[r1.length - 1] - r1[r1.length - 1] % 20))
+												};
 												if (+b1[b1.length - 1] > +lb1.split(",")[0]) {
 													if (r1[r1.length - 1] != lb1.split(",")[0] && !(l.trmk == "true" && h[1] == "rbend")) {
 														if (l.ajp == "true" && acp > npp && h[1] == "lt" && !g(h[1])) {
@@ -2076,7 +2206,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 															z && (z.scrollIntoView(!0), window.scrollBy(0, -25))
 														}, 50)
 													};
-													var ncp = ((+b1[b1.length - 1] + (+acp)) - (+lb1.split(",")[0] + (+lb1.split(",")[1])));
+													var ncp = ((+b1[b1.length - 1] + sh + (+acp)) - (+lb1.split(",")[0] + (+lb1.split(",")[1])));
 													if (!dlh.match("&start=") && b1[b1.length - 1] != lb1.split(",")[0]) {
 														ncp = acp - +lb1.split(",")[1]
 													};
@@ -3955,8 +4085,11 @@ typeof(acsst) == "undefined" && (acsst = []);
 															if (!lxf.match([1, xd.firstChild.innerHTML]) && g_c("amembernamecookie") != pN(xd, 1).lastChild.innerHTML) {
 																x[i].style.fontWeight = "bold";
 																x[i].style.opacity = "1";
-																l[nxf] = [0, xd.firstChild.innerHTML];
-																l.dol ? rls(xf) : l[xf] = [0, xd.firstChild.innerHTML];
+																/* размер страницы (третье поле) сохраняется — иначе xr() заново шлёт start=99999 */
+																var oz = String(l[nxf] || "").split(",")[2],
+																	xz = String(l[xf] || "").split(",")[2];
+																l[nxf] = "0," + xd.firstChild.innerHTML + (oz == "20" || oz == "21" ? "," + oz : "");
+																l.dol ? rls(xf) : l[xf] = "0," + xd.firstChild.innerHTML + (xz == "20" || xz == "21" ? "," + xz : "");
 																var qp = x[i].querySelector(".pp"),
 																	qs = x[i].querySelector(".ps");
 																qp && !pN(qp, 3).previousSibling.innerHTML.match(/topiclocked/g) && (qp.className = "ppp", qs || (qp.onclick = function() {
@@ -4420,12 +4553,8 @@ typeof(acsst) == "undefined" && (acsst = []);
 										setTimeout(function() {
 											rul();
 											rup();
-											var xh = new XMLHttpRequest();
-											xh.open("GET", "/" + dlh.split("/")[3], !0);
-											xh.send();
-											xh.onreadystatechange = function() {
-												xh = null
-											};
+											/* Повторный запрос той же страницы убран (1.6.25): ответ не использовался,
+											   форум отдаёт страницы с no-store, первый запрос уже был с теми же куками. */
 											if (l.tbg2) {
 												chrome.storage.local.set({
 													"backup": JSON.stringify(l)
