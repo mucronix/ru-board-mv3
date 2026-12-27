@@ -586,6 +586,13 @@ typeof(acsst) == "undefined" && (acsst = []);
 			return ""
 		};
 
+		/* Запись темы «флаг,дата[,размер]»: размер (20/21) берётся из прежней записи o и сохраняется
+		   только вместе с датой; даты нет — «флаг,» */
+		function frec(k, d, o) {
+			var z = String(o || "").split(",")[2];
+			return k + "," + (/\d/.test(d) ? d + (z == "20" || z == "21" ? "," + z : "") : "")
+		};
+
 		/* Выравнивание start на начало страницы (шаг форума — всегда 20, и при 20, и при 21 посте).
 		   Пост №n на странице, начатой с невыровненного st, — это пост №(n + st % 20) на странице
 		   st - st % 20; если номер вышел за размер страницы sz — это следующая страница.
@@ -1259,8 +1266,10 @@ typeof(acsst) == "undefined" && (acsst = []);
 									l.asms = a
 								};
 
-								/* «Поиск по теме» всегда последняя в левой панели: переносится сам элемент, обработчик остаётся */
+								/* «Поиск по теме» всегда последняя в левой панели, над ней «Темы прочитаны»:
+								   переносится сам элемент, обработчик остаётся */
 								function lsert() {
+									g("mkrd") && g("pgour").appendChild(g("mkrd"));
 									g("sert") && g("pgour").appendChild(g("sert"))
 								};
 
@@ -4139,10 +4148,8 @@ typeof(acsst) == "undefined" && (acsst = []);
 																x[i].style.fontWeight = "bold";
 																x[i].style.opacity = "1";
 																/* размер страницы (третье поле) сохраняется — иначе xr() заново шлёт start=99999 */
-																var oz = String(l[nxf] || "").split(",")[2],
-																	xz = String(l[xf] || "").split(",")[2];
-																l[nxf] = "0," + xd.firstChild.innerHTML + (oz == "20" || oz == "21" ? "," + oz : "");
-																l.dol ? rls(xf) : l[xf] = "0," + xd.firstChild.innerHTML + (xz == "20" || xz == "21" ? "," + xz : "");
+																l[nxf] = frec(0, xd.firstChild.innerHTML, l[nxf]);
+																l.dol ? rls(xf) : l[xf] = frec(0, xd.firstChild.innerHTML, l[xf]);
 																var qp = x[i].querySelector(".pp"),
 																	qs = x[i].querySelector(".ps");
 																qp && !pN(qp, 3).previousSibling.innerHTML.match(/topiclocked/g) && (qp.className = "ppp", qs || (qp.onclick = function() {
@@ -4197,11 +4204,9 @@ typeof(acsst) == "undefined" && (acsst = []);
 														ft = x[i].firstChild.href.match(/forum=(\d*&).*topic=(\d*)/);
 													if (xd) {
 														/* размер страницы (третье поле, 20/21) сохраняется в обеих записях */
-														var nxf = "data&" + ft[1] + ft[2],
-															oz = String(l[nxf] || "").split(",")[2],
-															xz = String(l[xf] || "").split(",")[2];
-														l[nxf] = "1," + xd.firstChild.innerHTML + (oz == "20" || oz == "21" ? "," + oz : "");
-														l[xf] = "1," + xd.firstChild.innerHTML + (xz == "20" || xz == "21" ? "," + xz : "")
+														var nxf = "data&" + ft[1] + ft[2];
+														l[nxf] = frec(1, xd.firstChild.innerHTML, l[nxf]);
+														l[xf] = frec(1, xd.firstChild.innerHTML, l[xf])
 													};
 													vn++
 												};
@@ -4229,6 +4234,127 @@ typeof(acsst) == "undefined" && (acsst = []);
 													oapp.lastChild.innerText = document.querySelectorAll(".ppp").length
 												}
 											}
+										};
+										/* Число ответов темы: ячейка строки под заголовком «Ответов» той же таблицы; не нашлось — -1 */
+										function frep(tr) {
+											var h = pN(tr, 1).querySelectorAll("tr"),
+												n = -1;
+											for (var i = 0; i < h.length && n < 0; i++) {
+												for (var j = 0, k = 0; j < h[i].cells.length; j++) {
+													/^\s*Ответов\s*$/.test(h[i].cells[j].textContent) && (n = k);
+													k += h[i].cells[j].colSpan
+												}
+											};
+											if (n < 0) return -1;
+											for (var j = 0, k = 0; j < tr.cells.length && k < n; j++) {
+												k += tr.cells[j].colSpan
+											};
+											if (k != n || !tr.cells[j]) return -1;
+											for (var c = tr.cells[j].childNodes, v = "", i = 0; i < c.length; i++) {
+												c[i].className == "prss" || (v += c[i].textContent)
+											};
+											return /^\s*\d+\s*$/.test(v) ? +v : -1
+										};
+
+										/* «Темы прочитаны»: отметка читанных тем до последнего поста, без запросов к форуму */
+										function fmkrd() {
+											for (var i = 0, q = [], rd = 0, sk = 0, x = document.querySelectorAll("span.pusto"); i < x.length; i++) {
+												var a = x[i].firstChild,
+													ft = a.href.match(/forum=(\d*&).*topic=(\d*)/),
+													op = ft && (l["last&" + ft[1] + ft[2] + "&start"] || l[ft[2] + "&start"]);
+												if (!op) continue;
+												rd++;
+												var m = x[i].querySelector(".mini"),
+													tr = pN(x[i], 2),
+													r = frep(tr),
+													z = fsxg(ft[1].match(/\d*/)[0], ft[2]),
+													p = m ? (m.childNodes[m.childNodes.length - 2].href || "").match(/start=(\d+)/) : [0, 0],
+													st = p ? +p[1] : 0,
+													n = r + 1 - st;
+												if (r < 0 || !p || n < 1) {
+													sk++;
+													continue
+												};
+												z == "21" && st > 0 && n++;
+												n = Math.min(n, +z || 20);
+												op = op.split(",");
+												var fw = st > +op[0] || st == +op[0] && n > +op[1];
+												(fw || rbm && x[i].style.fontWeight == "bold") && q.push({
+													x: x[i], a: a, ft: ft, m: m, tr: tr, z: z, st: st, n: n, fw: fw
+												})
+											};
+											sk = sk ? "\nПропущено тем (не удалось определить последний пост): " + sk : "";
+											if (!q.length) {
+												alert((!rd ? "На этой странице нет тем, которые вы уже читали." : sk ? "Отмечать нечего." : "Все читанные темы на этой странице уже отмечены до конца.") + sk);
+												return
+											};
+											if (!confirm("Отметить прочитанными до конца тем: " + q.length + "?" + sk)) return;
+											q.forEach(function(t) {
+												var ft = t.ft,
+													id = ft[1] + ft[2],
+													xf = t.a.href.split("forum=")[1].split("#")[0],
+													at = new Date(),
+													pg = t.st / 20 + 1,
+													tl = t.a.text + (t.m ? " - [" + pg + "]" : ""),
+													xd = t.tr.querySelector("[id^='lst']"),
+													dt = xd && xd.firstChild,
+													dp = dt && dt.textContent.match(/(\d+-\d+-\d+)\s+(\d+:\d+)/);
+												if (t.fw) {
+													/* формат тот же, что в mes() */
+													var v = [t.st, t.n, at.toLocaleDateString() + " - " + at.toTimeString().substr(0, 8), pg],
+														u = t.x.querySelectorAll(".mini a"),
+														pp = t.x.querySelector(".pp, .ppp, .ppv"),
+														tt = "Последний прочитанный пост: №" + t.n;
+													l["last&" + id + "&start"] = v;
+													l.dol ? rls(ft[2] + "&start") : l[ft[2] + "&start"] = [t.st, t.n];
+													l["title&" + id] || (l["title&" + id] = tl);
+													if (pp) {
+														pp.href = t.a.href.match(/.*forum=/) + xf + "&start=" + t.st + "#" + t.n;
+														pp.title = tt + "\nСтраница: №" + pg + "\nДата посещения: " + v[2]
+													};
+													for (var i = 0; i < u.length; i++) {
+														if (u[i].style.borderBottom) {
+															u[i].style.borderBottom = "";
+															u[i].removeAttribute("title")
+														}
+													};
+													if (u.length) {
+														u = u[u.length - 1];
+														u.style.borderBottom = "solid 1px #f00";
+														u.title = tt + "\nДата посещения: " + v[2]
+													}
+												};
+												var ps = t.x.querySelector(".ps");
+												ps && t.fw && ps.remove();
+												if (rbm) {
+													if (dt) {
+														/* размер страницы (третье поле, 20/21) сохраняется в обеих записях, как в обработчике reset */
+														var d = dt.innerHTML || dt.textContent;
+														l["data&" + id] = frec(1, d, l["data&" + id]);
+														l.dol ? rls(xf) : l[xf] = frec(1, d, l[xf])
+													};
+													t.x.style.fontWeight = "";
+													t.x.style.opacity = "";
+													var pp = t.x.querySelector(".ppp, .ppv");
+													pp && (pp.className = "pp", pp.onclick = null)
+												};
+												/* запись в фоне: upd только сдвигает вперёд существующую, новую не создаёт */
+												dp && chrome[roe].sendMessage({
+													upd: 1,
+													ch: t.a.href.split("#")[0],
+													pg: t.st,
+													lp: t.n,
+													tl: tl,
+													dp: dp[2] + " " + dp[1],
+													mp: t.z
+												})
+											});
+											g("oapp") && (g("oapp").lastChild.innerText = document.querySelectorAll(".ppp").length)
+										};
+										if (!rac) {
+											g("pgour").insertAdjacentHTML("beforeend", "<div id='mkrd'><a class='tpc' title='Отметить прочитанными до последнего поста темы на этой странице, которые вы уже читали' href='" + v0 + "'><span class='webd'>a</span>Темы прочитаны</a></div>");
+											g("mkrd").firstChild.onclick = fmkrd;
+											lsert()
 										};
 										(rac || rfn || raf) && sd(tupd)
 									} else {
