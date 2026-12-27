@@ -116,6 +116,49 @@ typeof(acsst) == "undefined" && (acsst = []);
 		function iB(a, b) {
 			a.insertBefore(a.appendChild(b), a.childNodes[0])
 		};
+		/* Страница 429 (слишком много запросов): вернуть true — расширение её не трогает: разбирать нечего, а его
+		   запросы только продлили бы отказ. Проверка стоит до вставки своих элементов в страницу.
+		   Галочка «Перезагружать страницу при ошибке 429» добавляет сообщение и перезагрузку, не во фреймах.
+		   Перезагружаются только страницы чтения (список форумов, раздел, тема): формы форум отправляет на другие
+		   адреса (post.cgi, profile.cgi, …), отличить там GET от POST нельзя. */
+		function f429() {
+			var n = performance.getEntriesByType("navigation")[0],
+				st = n && n.responseStatus,
+				k = "rl429&" + location.href.split("#")[0],
+				m = "Форум ответил: 429, слишком много запросов. ";
+			if (st != 429) {
+				l.rl429 == "true" && window.top == window && st >= 200 && st < 400 && rss(k);
+				return !1
+			};
+			if (l.rl429 != "true" || window.top != window) return !0;
+			var d = document.createElement("div");
+			d.setAttribute("id", "dalert");
+			iB(document.documentElement, d);
+			var c = +s[k] || 0,
+				w = [[4, 10], [10, 20], [20, 40]][c];
+			if (!/^https?:\/\/[^\/]+\/((board|forum|topic)\.cgi)?([?#]|$)/.test(location.href)) {
+				falert(m + "Эта страница сама не перезагружается: она могла быть открыта отправкой формы.", 0)
+			} else if (!w) {
+				falert(m + "Три перезагрузки не помогли, подождите и обновите страницу сами.", 0)
+			} else {
+				/* время случайное, чтобы пачка вкладок не перезагрузилась разом */
+				var e = Date.now() + 1E3 * (w[0] + Math.random() * (w[1] - w[0])),
+					t = function() {
+						var a = Math.ceil((e - Date.now()) / 1E3);
+						if (a > 0) {
+							falert(m + "Перезагрузка через " + a + " сек. (попытка " + (c + 1) + " из 3)", 0);
+							return
+						};
+						clearInterval(T);
+						s[k] = c + 1;
+						location.reload()
+					},
+					T = setInterval(t, 500);
+				t()
+			};
+			return !0
+		};
+		if (f429()) return !1;
 		var f = document.documentElement,
 			d = document.createElement("canvas");
 		d.setAttribute("id", "canvas");
@@ -665,18 +708,34 @@ typeof(acsst) == "undefined" && (acsst = []);
 				return
 			};
 			if (!location.href.match(/\/topic\.cgi\?/)) return;
+			/* в s.sxr мог остаться размер прошлой темы этой вкладки */
+			rss("sxr");
 
 			function q() {
 				if (!location.href.match("limit=") && document.querySelectorAll(".post").length == 21) {
 					l[k] = s.sxr = 21;
 					return
 				};
+				/* 20 постов на странице, после которой есть следующая, — размер 20. На start=0 не годится: там 20 постов
+				   и в темах с размером 21 */
+				var c = location.href.match(/[?&]start=(\d+)/),
+					b = document.querySelectorAll(".small b")[0],
+					x = b && b.nextElementSibling;
+				c = c ? +c[1] : 0;
+				x = x && (x.href || "").match(/[?&]topic=(\d+).*?&start=(\d+)/);
+				if (c > 0 && c % 20 == 0 && x && x[1] == t[2] && +x[2] == c + 20 && !location.href.match("limit=") && document.querySelectorAll(".post").length == 20) {
+					l[k] = s.sxr = 20;
+					return
+				};
+				if (sxw(t[1] + "&" + t[2])) return;
 				var xhr = new XMLHttpRequest();
 				xhr.onreadystatechange = function() {
 					if (xhr.readyState == 4) {
 						if (xhr.status == 200) {
 							l[k] = s.sxr = (xhr.responseText.match(/class=post/gi)) ? 21 : 20;
 							xhr = null
+						} else {
+							xhr.status == 429 && sxw(t[1] + "&" + t[2], 1)
 						}
 					}
 				};
@@ -684,6 +743,24 @@ typeof(acsst) == "undefined" && (acsst = []);
 				xhr.send()
 			};
 			document.readyState == "loading" ? document.addEventListener("DOMContentLoaded", q) : q()
+		};
+
+		/* Форум ответил 429 на start=99999: 10 минут не спрашивать размер этой темы. Одна запись на все вкладки:
+		   {"форум&тема": время ответа}. set — записать, без него — узнать, идёт ли пауза */
+		function sxw(t, set) {
+			var o = {},
+				n = Date.now();
+			try {
+				o = JSON.parse(l.sx429 || "{}") || {}
+			} catch (e) {};
+			for (var i in o) {
+				n - o[i] < 6E5 && n >= o[i] || delete o[i]
+			};
+			if (set) {
+				o[t] = n;
+				l.sx429 = JSON.stringify(o)
+			};
+			return !!o[t]
 		};
 
 		function fzoom(a) {
@@ -1340,7 +1417,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 													for (var i = 0; i < gb.length; i++) {
 														var h = gb[i].querySelector(".tpc").href.match(/(.*c=\d+)(.*=|)(\d*)#(\d*)/);
 														s.sxr == "21" && h[4] == 1 && (h[3] = 0);
-														gb[i].innerHTML = "<a class='tpc p' title='Персональная ссылка' href='" + h[1] + "&start=" + (+h[3] + (+h[4] - 1) - (+h[3] > 0 && (+s.sxr % 2))) + "&limit=1&m=0#1'>Пост № " + h[4] + "</a> | " + gb[i].innerHTML
+														gb[i].innerHTML = "<a class='tpc p' title='Персональная ссылка' href='" + h[1] + "&start=" + (+h[3] + (+h[4] - 1) - (+h[3] > 0 && (+s.sxr % 2 || 0))) + "&limit=1&m=0#1'>Пост № " + h[4] + "</a> | " + gb[i].innerHTML
 													}
 												}
 											}, 2e3)
@@ -2961,11 +3038,11 @@ typeof(acsst) == "undefined" && (acsst = []);
 												r = d[0] + "&bm=1&topic=" + d[1],
 												r2 = "data&" + d[0] + "&" + d[1],
 												r3 = d[0] + "&topic=" + d[1];
-											l[r2] && l[r2].split(/,/).length == 3 && (l[r2] = l[r2].match(/(.*),/)[1]);
-											l.dol ? rls(r) : l[r] && l[r].split(",").length == 3 && (l[r] = l[r].match(/(.*),/)[1]);
 											if (confirm("Удалить информацию о посещениях темы?")) {
+												l.dol ? rls(r) : l[r] && l[r].split(",").length == 3 && (l[r] = l[r].match(/(.*),/)[1]);
 												rls(d[1] + "&start");
 												rls("last&" + d[0] + "&" + d[1] + "&start");
+												rls("sx&" + d[0] + "&" + d[1]);
 												e.tagName == "A" && pN(e, 1).remove();
 												rls(r2);
 												rls("title" + r2.match(/&\d*&\d*/));
@@ -3601,7 +3678,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 									   0 — всё прочее (черновики, шапки, данные входа, копии, служебное, чужие ключи форума): только в полном файле.
 									   Новую настройку добавлять в EXS, иначе в «Только настройки» она не попадёт. */
 									var EXS = ("acss acol ajp bbg bcol bgour bigp bl blast blg1 blg2 blt box bstb bto btov cap cbg col1 col2 cser css ctb ctd cv datsg1 datsg2 dol gnav hfp hgp hhp hlu hp hsp htp ifrd imgh imgo inf " +
-										"iqm iscv logo more nbp0 nbp0c ncb nhdr nmor noav nosing ntb ntd ntr opac out pic prel prep sf sig slp slpp smh smo sms st stb stc sud tcol trmk tsig ttime udh wl wsp").split(" ");
+										"iqm iscv logo more nbp0 nbp0c ncb nhdr nmor noav nosing ntb ntd ntr opac out pic prel prep rl429 sf sig slp slpp smh smo sms st stb stc sud tcol trmk tsig ttime udh wl wsp").split(" ");
 
 									function exk(k) {
 										if (/^(data|last|title|sx)&/.test(k) || /^\d+&start$/.test(k) || /^\d+&(.*&)?topic=\d+(&|$)/.test(k)) return 1;
@@ -3755,8 +3832,8 @@ typeof(acsst) == "undefined" && (acsst = []);
 										[blt, cbg, ctb, ctd, bbg, bcol, datsg1, datsg2, blg1, blg2, tcol, acol, cap, ntr, ntb, ntd, ttime, bstb, smh, imgh, sud, stb, stc].forEach(function(k) {
 											k.value = l[k.id]
 										});
-										var b = ["iscv", "prel", "prep", "smo", "imgo", "cser", "noav", "nosing", "bigp", "iqm", "bto", "blast", "ajp", "inf", "hlu", "slpp", "slp", "pic", "out", "opac", "logo", "nbp0", "nbp0c", "hfp", "hgp", "wsp", "hsp", "hhp", "udh", "ifrd", "ncb", "gnav", "nhdr", "trmk"];
-										[iscv, prel, prep, smo, imgo, cser, noav, nosing, bigp, iqm, bto, blast, ajp, cbt, hlu, slpp, slp, ipic, outz, iopac, ilogo, hp0, hp0c, hfp, hgp, wsp, hsp, hhp, udh, ifrd, ncb, gnav, nhdr, trmk].forEach(function(a, i) {
+										var b = ["iscv", "prel", "prep", "smo", "imgo", "cser", "noav", "nosing", "bigp", "iqm", "bto", "blast", "ajp", "inf", "hlu", "slpp", "slp", "pic", "out", "opac", "logo", "nbp0", "nbp0c", "hfp", "hgp", "wsp", "hsp", "hhp", "udh", "ifrd", "ncb", "gnav", "nhdr", "trmk", "rl429"];
+										[iscv, prel, prep, smo, imgo, cser, noav, nosing, bigp, iqm, bto, blast, ajp, cbt, hlu, slpp, slp, ipic, outz, iopac, ilogo, hp0, hp0c, hfp, hgp, wsp, hsp, hhp, udh, ifrd, ncb, gnav, nhdr, trmk, rl429].forEach(function(a, i) {
 											a.checked = l[b[i]] == "true" ? !0 : !1
 										});
 										if (slpp.checked) {
@@ -3846,7 +3923,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 										l.logo = ilogo.checked;
 										l.nbp0 = hp0.checked;
 										l.nbp0c = hp0c.checked;
-										[hlu, box, slpp, slp, ajp, hfp, hgp, wsp, hsp, hhp, iscv, prel, prep, smo, imgo, cser, udh, noav, nosing, bigp, blast, iqm, bto, ifrd, ncb, gnav, nhdr, trmk].forEach(function(k) {
+										[hlu, box, slpp, slp, ajp, hfp, hgp, wsp, hsp, hhp, iscv, prel, prep, smo, imgo, cser, udh, noav, nosing, bigp, blast, iqm, bto, ifrd, ncb, gnav, nhdr, trmk, rl429].forEach(function(k) {
 											l[k.id] = k.checked
 										});
 										l.prep == "true" && finj("f6()"); + l.box || (box.nextSibling.innerHTML = " Показывать сообщения о почте");
