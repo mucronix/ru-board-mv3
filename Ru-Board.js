@@ -4007,19 +4007,37 @@ typeof(acsst) == "undefined" && (acsst = []);
 												}
 											};
 
-											function xr(a, b) {
+											/* Размер страницы для многостраничных тем в «Закладках». Известный (fsxg) дописывается в запись
+											   сразу, без запроса. Неизвестный запрашивается по одной теме, пауза 2,5 с после ответа.
+											   Ответ 429 — очередь стоит до следующего захода на страницу. q: [адрес, ключ data&, форум, тема] */
+											function xrk(a) {
+												var v = l[a[1]],
+													z = v && v.length == 18 ? fsxg(a[2], a[3]) : "";
+												z && (l[a[1]] = v + "," + z);
+												return !v || v.length != 18 || !!z
+											};
+
+											function xr(q) {
+												for (var i = 0, u = []; i < q.length; i++) {
+													xrk(q[i]) || u.push(q[i])
+												};
+												if (!u.length) return;
+												var a = u.shift();
 												rul();
 												rup();
 												var xhr = new XMLHttpRequest();
 												xhr.onreadystatechange = function() {
 													if (xhr.readyState == 4) {
 														if (xhr.status == 200) {
-															l[b] = (xhr.responseText.match(/class=post/gi)) ? l[b] + ",21" : l[b] + ",20";
-															xhr = null
-														}
+															l["sx&" + a[2] + "&" + a[3]] = (xhr.responseText.match(/class=post/gi)) ? 21 : 20;
+															xrk(a)
+														};
+														xhr.status != 429 && u.length && setTimeout(function() {
+															xr(u)
+														}, 2500)
 													}
 												};
-												xhr.open("GET", a + "&start=99999", !0);
+												xhr.open("GET", a[0] + "&start=99999", !0);
 												xhr.send()
 											};
 											upd2();
@@ -4032,7 +4050,8 @@ typeof(acsst) == "undefined" && (acsst = []);
 												})
 											};
 											var vn = 0,
-												x = document.getElementsByClassName("pusto");
+												x = document.getElementsByClassName("pusto"),
+												xq = [];
 											for (var i = 0; i < x.length; i++) {
 												var r = "http://rss.ru-board.com/rss.cgi?f=" + x[i].firstChild.href.match(/\d{1,3}/),
 													p = pN(x[i], 2).childNodes[4];
@@ -4056,11 +4075,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 														tx && (tx.style.borderBottom = "solid 1px #f00", tx.title = "Последний прочитанный пост" + (lp[3] ? ": №" + lp[1] : "") + "\nДата посещения: " + lp[2]);
 														x[i].lastChild.innerHTML += "<a class='pd' name='del," + ft[1].match(/\d*/) + "-" + ft[2] + "' href='" + v0 + "' title='удалить информацию'>&nbsp;x&nbsp;</a>"
 													};
-													rbm && (function(nxf, x, i) {
-														setTimeout(function() {
-															l[nxf] && l[nxf].length == 18 && xr(x[i].firstChild.href.split("#")[0], nxf)
-														}, 1)
-													})(nxf, x, i)
+													rbm && xq.push([x[i].firstChild.href.split("#")[0], nxf, ft[1].match(/\d*/)[0], ft[2]])
 												} else {
 													if (op) {
 														var lq = op.split(",");
@@ -4104,7 +4119,10 @@ typeof(acsst) == "undefined" && (acsst = []);
 													};
 													vn++
 												}
-											}
+											};
+											rbm && setTimeout(function() {
+												xr(xq)
+											}, 1)
 										};
 										falert("Поиск новых постов", 0);
 										var fm = document.querySelector("form[name='mlist']");
@@ -4140,8 +4158,12 @@ typeof(acsst) == "undefined" && (acsst = []);
 														xd = g("lst" + vn),
 														ft = x[i].firstChild.href.match(/forum=(\d*&).*topic=(\d*)/);
 													if (xd) {
-														l["data&" + ft[1] + ft[2]] = [1, xd.firstChild.innerHTML];
-														l[xf] = [1, xd.firstChild.innerHTML]
+														/* размер страницы (третье поле, 20/21) сохраняется в обеих записях */
+														var nxf = "data&" + ft[1] + ft[2],
+															oz = String(l[nxf] || "").split(",")[2],
+															xz = String(l[xf] || "").split(",")[2];
+														l[nxf] = "1," + xd.firstChild.innerHTML + (oz == "20" || oz == "21" ? "," + oz : "");
+														l[xf] = "1," + xd.firstChild.innerHTML + (xz == "20" || xz == "21" ? "," + xz : "")
 													};
 													vn++
 												};
