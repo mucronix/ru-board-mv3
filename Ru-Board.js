@@ -1259,10 +1259,16 @@ typeof(acsst) == "undefined" && (acsst = []);
 									l.asms = a
 								};
 
+								/* «Поиск по теме» всегда последняя в левой панели: переносится сам элемент, обработчик остаётся */
+								function lsert() {
+									g("sert") && g("pgour").appendChild(g("sert"))
+								};
+
 								function frul() {
 									var a = location.href.match(/topic(.cgi\?forum=\d+)/);
 									if (a) {
-										pgour.insertAdjacentHTML("beforeend", (pgour.querySelectorAll("a").length < 4 ? "<br>" : "") + "<a title='Правила раздела' class='tpc' href='//forum.ru-board.com/rule" + a[1] + "' target='_blank'><span class='webd' style='color: #f00'>≡ </span>Правила раздела</a>")
+										pgour.insertAdjacentHTML("beforeend", (pgour.querySelectorAll("a").length < 4 ? "<br>" : "") + "<a title='Правила раздела' class='tpc' href='//forum.ru-board.com/rule" + a[1] + "' target='_blank'><span class='webd' style='color: #f00'>≡ </span>Правила раздела</a>");
+										lsert()
 									}
 								};
 
@@ -1302,7 +1308,8 @@ typeof(acsst) == "undefined" && (acsst = []);
 										for (i = 4; i <= +l.bgour; i++) {
 											g("pgour").innerHTML += "<div id='bbgour" + i + "'><a class='tpc' id='gour" + i + "' title='Переход к странице' href='" + v0 + "'><span class='webd'>8</span></a></div>";
 											g("ngour").innerHTML += "<div id='bfigour" + i + "'><b>адрес:</b><input type='text' style='width: 400px' id='igour" + i + "' title='Адрес для перехода'><b> Название:</b><input type='text' style='width: 300px' id='igour" + i + "t' title='Подсказка для ссылки'></div>"
-										}
+										};
+										lsert()
 									};
 									for (var i = 0; i < l.length; i++) {
 										var a = l.key(i);
@@ -3581,13 +3588,43 @@ typeof(acsst) == "undefined" && (acsst = []);
 											sd(imex)
 										}
 									};
-									g("savef").onclick = function() {
+									/* Экспорт. Чья запись: 1 — тема (отметки о прочитанном, размер страницы, название), 2 — известная настройка,
+									   0 — всё прочее (черновики, шапки, данные входа, копии, служебное, чужие ключи форума): только в полном файле.
+									   Новую настройку добавлять в EXS, иначе в «Только настройки» она не попадёт. */
+									var EXS = ("acss acol ajp bbg bcol bgour bigp bl blast blg1 blg2 blt box bstb bto btov cap cbg col1 col2 cser css ctb ctd cv datsg1 datsg2 dol gnav hfp hgp hhp hlu hp hsp htp ifrd imgh imgo inf " +
+										"iqm iscv logo more nbp0 nbp0c ncb nhdr nmor noav nosing ntb ntd ntr opac out pic prel prep sf sig slp slpp smh smo sms st stb stc sud tcol trmk tsig ttime udh wl wsp").split(" ");
+
+									function exk(k) {
+										if (/^(data|last|title|sx)&/.test(k) || /^\d+&start$/.test(k) || /^\d+&(.*&)?topic=\d+(&|$)/.test(k)) return 1;
+										return EXS.indexOf(k) > -1 || /^(gour\d+t?|c?ujs\d+|status&.+)$/.test(k) ? 2 : 0
+									};
+
+									/* t: 0 — всё хранилище, 1 — темы, 2 — настройки; n — имя файла */
+									function exf(t, n) {
+										var o = {},
+											b = "";
+										for (var i = 0; i < l.length; i++) {
+											var k = l.key(i);
+											if (t && exk(k) != t) continue;
+											o[k] = l.getItem(k);
+											t != 1 && o[k].length > 1E5 && (b += "\n" + k + " — " + o[k].length)
+										};
 										var c = document.createElement("a"),
 											d = window.URL || window.webkitURL;
-										c.href = "data:Application/plain," + encodeURIComponent(JSON.stringify(l));
-										c.setAttribute("download", "Ru-Board++Forum(settings).txt");
+										c.href = "data:Application/plain," + encodeURIComponent(JSON.stringify(o));
+										c.setAttribute("download", n);
 										c.click();
-										d.revokeObjectURL(c.href)
+										d.revokeObjectURL(c.href);
+										b && alert("Файл сохранён. Есть очень большие записи (имя — размер в символах):\n" + b)
+									};
+									g("savef").onclick = function() {
+										exf(0, "Ru-Board++Forum(settings).txt")
+									};
+									g("savefs").onclick = function() {
+										exf(2, "Ru-Board++Forum(only settings).txt")
+									};
+									g("saveft").onclick = function() {
+										exf(1, "Ru-Board++Forum(only topics).txt")
 									};
 									g("loadt").onclick = function() {
 										if (tal.value != "") {
@@ -3775,6 +3812,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 											b = document.createElement("div");
 										g("dgour").style.display = "";
 										g("pgour").insertAdjacentHTML("beforeend", "<div id='bbgour" + a + "'><a class='tpc' id='gour" + a + "' title='Переход к странице' href='" + v0 + "'><span class='webd'>8</span></a></div>");
+										lsert();
 										b.id = "bfigour" + a;
 										b.innerHTML = "<b>адрес:</b><input type='text' style='width: 400px' id='igour" + a + "' title='Адрес для перехода'><b> Название:</b><input type='text' style='width: 300px' id='igour" + a + "t' title='Подсказка для ссылки'>";
 										g("ngour").appendChild(b);
