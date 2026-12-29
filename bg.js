@@ -124,6 +124,10 @@
 	try {
 		l["fix.align"] || fixal()
 	} catch (e) {};
+	/* запятые и звёздочки в названиях, записанные прежними версиями как есть */
+	try {
+		rbzp(l)
+	} catch (e) {};
 	C.onMsg(function(r, sn, sR) {
 		r.ch && (r.ch = r.ch.replace(/&active=.*?&/, "&").replace(/&bm=1(?=&|$)/, ""));
 		/* со страницы одного поста (lim) уже существующую запись не меняем — только создаём новую */
@@ -148,10 +152,12 @@
 					var sv = l[r.ch].split(","),
 						slp = sv.length > 1 ? +sv[1].split("/")[0] || 0 : 0;
 					if (rpg >= +sv[0] && !(+r.pg == +sv[0] && +r.lp < slp)) {
-						l[r.ch] = r.pg + "," + r.lp + "/" + r.mp + "," + r.tl.replace(/\,/g, "&#44;") + "*1*" + r.dp
+						/* mk — кнопка «Темы прочитаны»: время взято из списка тем, время правки последнего поста ещё неизвестно.
+						   Вместо 1 пишется 2, первая удачная проверка темы (xr) запомнит его без «+» и вернёт 1 */
+						l[r.ch] = r.pg + "," + r.lp + "/" + r.mp + "," + rbzt(r.tl) + (r.mk ? "*2*" : "*1*") + r.dp
 					}
 				} else {
-					l[r.ch] = r.pg + "," + r.lp + "/" + r.mp + "," + r.tl.replace(/\,/g, "&#44;") + "*1*" + r.dp
+					l[r.ch] = r.pg + "," + r.lp + "/" + r.mp + "," + rbzt(r.tl) + "*1*" + r.dp
 				}
 			}
 		};
@@ -173,7 +179,7 @@
 			var a = "";
 			for (var i = 0; i < l.length; i++) {
 				if (!!l.key(i) && !RBSK.test(l.key(i))) {
-					a += l.key(i) + "*" + (l[l.key(i)] || " ") + "**"
+					a += rbkv(l.key(i), l[l.key(i)])
 				}
 			};
 			sR({
@@ -199,7 +205,8 @@
 		if (r.okcomback) {
 			rbbk(r.okcomback).r.forEach(function(a) {
 				l[a[0]] = a[1]
-			})
+			});
+			rbzp(l)
 		};
 		if (r.pls) {
 			plays_mess(r.pls, l.sr)
@@ -346,19 +353,61 @@
 		}
 	};
 
+	/* Текст куска разметки: без тегов, знаки из кодов восстановлены */
+	function ftxt(a) {
+		var n = {
+			amp: "&",
+			lt: "<",
+			gt: ">",
+			quot: '"',
+			apos: "'",
+			nbsp: String.fromCharCode(160)
+		};
+		return a.replace(/<[^>]*>/g, "").replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|lt|gt|quot|apos|nbsp));/gi, function(m, d, h, k) {
+			var c = d ? +d : parseInt(h, 16);
+			return k ? n[k.toLowerCase()] : c > 0 && c < 0x110000 ? String.fromCodePoint(c) : m
+		})
+	};
+
+	/* Содержимое элемента: tg — тег, i — место сразу после открывающего тега. Ответ [разметка, место после закрывающего] или null */
+	function fel(t, tg, i) {
+		var r = RegExp("<(/?)" + tg + "\\b[^>]*>", "gi"),
+			n = 1,
+			m;
+		r.lastIndex = i;
+		while (m = r.exec(t)) {
+			n += m[1] ? -1 : 1;
+			if (!n) return [t.slice(i, m.index), r.lastIndex]
+		};
+		return null
+	};
+
+	/* Первая тема «Закладок»: [время, кто писал последним] или null. Берётся из текста: у созданного документа
+	   сработала бы защита расширения (сообщения Content Security Policy об onclick и onload) */
+	function fbm1(t) {
+		t = t.replace(/\r\n?/g, "\n").replace(/<(script|style)\b[^]*?<\/\1\s*>|<!--[^]*?-->/gi, "");
+		var m = /<(?:(div)\b[^>]*\sid\s*=\s*["']?lst0|(span)\b[^>]*\sid\s*=\s*["']?upd0)(?=["'\s>])[^>]*>/i.exec(t),
+			a = m && fel(t, m[1] || m[2], m.index + m[0].length);
+		if (!a) return null;
+		t = t.slice(a[1]);
+		m = /^[^<]*<([a-z][a-z\d]*)\b[^>]*>/i.exec(t);
+		var b = m && fel(t, m[1], m[0].length);
+		return [ftxt(a[0]), b ? ftxt(b[0]) : ""]
+	};
+
 	function fcbm() {
 		var xh = new XMLHttpRequest();
-		xh.responseType = "document";
+		xh.overrideMimeType("text/html; charset=windows-1251");
 		xh.timeout = 30000;
 		xh.ontimeout = xh.onerror = function() {
 			l.em == "true" && notic("1e5", "Проблемы!", "Страница закладок не проверена!", "favE.png")
 		};
 		xh.onreadystatechange = function() {
 			if (xh.readyState == 4 && xh.status == 200) {
-				var h = xh.responseXML.body.querySelector("span#upd0, div#lst0");
-				if (h && h.textContent != l.cbm) {
-					l.cbm = h.textContent;
-					if (h.nextElementSibling.textContent != l.ul && l.nm == "true") {
+				var h = fbm1(xh.responseText);
+				if (h && h[0] != l.cbm) {
+					l.cbm = h[0];
+					if (h[1] && h[1] != l.ul && l.nm == "true") {
 						notic("forum.cgi?forum=bm", "Новые сообщения!", "На странице закладок появилось новое сообщение: " + l.cbm)
 					}
 				};
@@ -502,7 +551,8 @@
 							b1 = b[1].split("/"),
 							mxp = (b1.length > 1) ? +b1[1] - 1 : 20,
 							dp = p ? tr.split(p[p.length - 1])[p.length].split("title=\"Нажать сюда\">")[1].match(/(.+?)\</)[1] : "",
-							bn = b[2].split("*");
+							bn = b[2].split("*"),
+							mk = bn[1] == "2"; /* отметка кнопкой, это первая проверка */
 						if (!d) {
 							l.removeItem(a);
 							notic("000", "Тема закрыта!", t, "favA.png");
@@ -513,7 +563,7 @@
 								np = (p.length - +b1[0])
 							};
 							if (!mp && (np > 0 || (+b1[0]) + np > mxp)) {
-								l[a] = b[0] + "," + b[1] + "," + bn[0] + "*" + bn[1] + "*" + dp + "," + np;
+								l[a] = b[0] + "," + b[1] + "," + bn[0] + "*" + (mk ? 1 : bn[1]) + "*" + dp + "," + np;
 								if ((+b1[0]) + (+b[3]) > mxp || (+b1[0]) + np > mxp) {
 									t = "<a name='a' class='c' href='" + h + "' title='Страница заполнена — следующие ответы уйдут на новую страницу\n\n" + LEG + "'>" + t + "</a>"
 								} else {
@@ -547,11 +597,15 @@
 									var cor = tr.split(p[p.length - 1])[p.length].split("b> | Исправлено: <a")[1]
 								};
 								var pn = (mxp == 20) ? 1 : 0;
-								if (cor && p.length > pn) {
+								if (mk) {
+									/* время правки запомнить без «+»; тему успели открыть, пока шла проверка, — не трогать */
+									l[a] == b.join(",") && (l[a] = b[0] + "," + b[1] + "," + bn[0] + "*1*" + (cor && p.length > pn ? cor.match(/\>\s(.+?)\s\</)[1] : bn[2]));
+									t = "<a class='b' href='" + h + "'>" + t + "</a>"
+								} else if (cor && p.length > pn) {
 									var dc = cor.match(/\>\s(.+?)\s\</)[1],
 										dcv = b[2].split("*");
 									if (!dcv[1] || dcv[1] == "0" || dcv[2] != dc) {
-										l[a] = b[0] + "," + b[1] + "," + tt + "*" + "0" + "*" + dc;
+										l[a] = b[0] + "," + b[1] + "," + rbzt(tt) + "*" + "0" + "*" + dc;
 										t = "<a name='a' href='" + h + "'>" + t + "</a>";
 										np = "<span class='p'>+</span>";
 										l.cor = "+"

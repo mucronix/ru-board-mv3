@@ -83,7 +83,8 @@
 
 		function fnD(a) {
 			var b = l[a.querySelector("a").href.split("&start")[0]];
-			return b && b != "0" ? new Date(b.split("*")[2].replace(/(.+\s)(\d{2})-(\d{2})-(\d+).*/, "$4-$3-$2 $1")) : 0
+			/* в записи, обрезанной прежней версией, времени нет */
+			return b && b.split("*")[2] ? new Date(b.split("*")[2].replace(/(.+\s)(\d{2})-(\d{2})-(\d+).*/, "$4-$3-$2 $1")) : 0
 		};
 		w1();
 		bt();
@@ -239,11 +240,11 @@
 			setTimeout(function() {
 				if (typeof alt != "undefined") {
 					var xh = new XMLHttpRequest();
-					xh.responseType = "document";
 					xh.onerror = function(e) {};
 					xh.onreadystatechange = function() {
 						if (xh.readyState == 4 && xh.status == 200) {
-							var h = xh.responseXML.body.querySelectorAll("input[name^='del']").length,
+							/* считаем по тексту: у созданного документа сработала бы защита расширения (сообщения Content Security Policy) */
+							var h = (xh.responseText.replace(/<(script|style)\b[^]*?<\/\1\s*>|<!--[^]*?-->/gi, "").match(/<input\b[^>]*\sname\s*=\s*["']?del/gi) || []).length,
 								at = 0,
 								bt = 0;
 							for (var i = l.length; i--;) {
@@ -384,10 +385,10 @@
 				for (var i = 0; i < l.length; i++) {
 					var k = l.key(i),
 						tp = !!k && k.indexOf("topic.cgi") > -1;
-					if (!k || /^(his|bk\.topics|bk\.align)$/.test(k)) continue;
+					if (!k || /^(his|bk\.topics|bk\.align|bk\.comma)$/.test(k)) continue;
 					if (t.id == "saveft" && !tp) continue;
 					if (t.id == "savefs" && (!l[k] || !/^(tu|tr|sr|sr2|son|son2|fst|dt|inc|na|cq|ot|nm|on|em|slow|pmb|prch|iprch|us|fon)$/.test(k))) continue;
-					a += k + "*" + (l[k] || " ") + "**";
+					a += rbkv(k, l[k]);
 					t.id != "saveft" && l[k].length > 1E5 && (big += "\n" + k + " — " + l[k].length)
 				};
 				var c = document.createElement("a");
@@ -403,6 +404,7 @@
 					t.r.forEach(function(a) {
 						l[a[0]] = a[1]
 					});
+					rbzp(l);
 					alert(t.ok ? "Готово!" : "Загружено не всё: часть файла разобрать не удалось, взято то, что стоит до неё")
 				}
 			};

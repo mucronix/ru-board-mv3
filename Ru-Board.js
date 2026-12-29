@@ -1103,6 +1103,11 @@ typeof(acsst) == "undefined" && (acsst = []);
 				try {
 					l["fix.align"] || fstal()
 				} catch (e) {};
+				/* пустые черновики, накопленные прежними версиями */
+				for (var i = l.length; i--;) {
+					var k = l.key(i);
+					/^asave&/.test(k) && l[k] === "" && rls(k)
+				};
 				document.onmouseover = function(e) {
 					var a = (e.target.tagName == "A") ? e.target : pN(e.target, 1);
 					if (a.href) {
@@ -1149,7 +1154,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 									needback: 1
 								}, function(a) {
 									if (!a) return;
-									if (a.comback == 1 && l.back && confirm("Настройки для RSS модуля!\nОт - " + l.tback + "\nЗагрузить?")) {
+									if (a.comback == 1 && l.back && confirm("Список тем в окне расширения пуст. Есть сохранённая копия списка и настроек этого окна от " + l.tback + ". Загрузить её?")) {
 										chrome[roe].sendMessage({
 											okcomback: l.back,
 											tokcomback: l.tback
@@ -1260,9 +1265,14 @@ typeof(acsst) == "undefined" && (acsst = []);
 									return a
 								};
 
+								/* черновик ответа: пустой не хранится */
+								function fasw(v) {
+									v === "" ? rls(fas()) : l[fas()] = v
+								};
+
 								function pkey() {
 									g("post").addEventListener("keyup", function() {
-										l[fas()] = this.value;
+										fasw(this.value);
 										if (g("post0")) {
 											g("post0").value = this.value;
 											dprew(this.value, "tpost")
@@ -1925,7 +1935,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 												};
 												if (g("rep0").style.display == "block") {
 													setTimeout(function() {
-														l[fas()] = p.value;
+														fasw(p.value);
 														g("post").value = p.value;
 														dprew(p.value, "tpost");
 														fstmp(p, g("tpost"))
@@ -1967,7 +1977,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 														g("iser").value = s.wgs
 													}
 												} else {
-													l[fas()] = p.value;
+													fasw(p.value);
 													if (g("rep0").style.display != "block") {
 														falert("<div id='CR'>" + bbto(v) + "</div>", 3E3);
 														fwh(g("CR"))
@@ -2071,7 +2081,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 													finj("f0()");
 													finj("f4()");
 													g("post0").addEventListener("input", function() {
-														l[fas()] = this.value;
+														fasw(this.value);
 														g("post").value = this.value;
 														dprew(this.value, "tpost");
 														fstmp(this, g("tpost"))
@@ -2080,7 +2090,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 														var p = this;
 														if (g("rep0").style.display == "block") {
 															setTimeout(function() {
-																l[fas()] = p.value;
+																fasw(p.value);
 																g("post").value = p.value;
 																dprew(p.value, "tpost");
 																fstmp(p, g("tpost"))
@@ -4471,6 +4481,7 @@ typeof(acsst) == "undefined" && (acsst = []);
 												/* запись в фоне: upd только сдвигает вперёд существующую, новую не создаёт */
 												dp && chrome[roe].sendMessage({
 													upd: 1,
+													mk: 1,
 													ch: t.a.href.split("#")[0],
 													pg: t.st,
 													lp: t.n,
