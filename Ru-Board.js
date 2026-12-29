@@ -77,13 +77,25 @@ typeof(acsst) == "undefined" && (acsst = []);
 		s = sessionStorage,
 		Link, roe = "runtime",
 		wgS = "";
+
+	/* В старой копии данных фона (back) могли остаться вложенные копии — убрать их. Разобрать нельзя — не трогать:
+	   ниже страница заменит её свежей копией от фона. */
+	function fbkc() {
+		if (!l.back || !/(^|\*\*)(backup|back|tback)\*/.test(l.back)) return;
+		var a = rbbk(l.back);
+		a.ok && (l.back = a.t)
+	};
+	try {
+		fbkc()
+	} catch (e) {};
 	if (!l.tbg2) {
 		chrome.storage.local.get("backup", function(v) {
 			if (v.backup) {
 				var t = JSON.parse(v.backup);
 				Object.keys(t).forEach(function(k) {
 					l[k] = t[k]
-				})
+				});
+				fbkc()
 			}
 		})
 	};
@@ -109,6 +121,8 @@ typeof(acsst) == "undefined" && (acsst = []);
 		};
 
 		function sd(a, b) {
+			/* две копии расширения на странице: по имени элемента браузер отдаёт список, а не элемент */
+			if (!a || !a.style) return;
 			b === 1 && (b = "block");
 			a.style.display = b ? b : "none"
 		};
@@ -116,6 +130,42 @@ typeof(acsst) == "undefined" && (acsst = []);
 		function iB(a, b) {
 			a.insertBefore(a.appendChild(b), a.childNodes[0])
 		};
+		/* На странице работает другая копия Ru-Board++. Сообщение одно на страницу, не во фреймах, закрывается щелчком.
+		   Стиль у элемента свой: #dalert занят сообщениями другой копии. */
+		function f2cm() {
+			if (window.top != window || g("rb2c")) return;
+			var d = document.createElement("div");
+			d.setAttribute("id", "rb2c");
+			d.setAttribute("title", "Закрыть сообщение");
+			d.style.cssText = "position:fixed!important;top:10px!important;left:50%!important;transform:translateX(-50%)!important;z-index:2147483647!important;max-width:80%!important;padding:12px 20px!important;background:#b00000!important;color:#fff!important;font:bold 15px/20px Verdana,Arial,sans-serif!important;text-align:center!important;border:2px solid #fff!important;cursor:pointer!important";
+			d.textContent = "Включены две копии Ru-Board++. Оставьте одну на странице расширений и обновите страницу";
+			d.onclick = function() {
+				d.style.setProperty("display", "none", "important")
+			};
+			document.documentElement.appendChild(d)
+		};
+
+		/* Любая версия первым делом вставляет #dalert рядом с head и body. Он уже есть — другая копия запустилась раньше:
+		   вернуть true, наша не запускается. Нет — первые 10 секунд после загрузки следим, не легла ли другая поверх. */
+		function f2c() {
+			var d = g("dalert"),
+				n = 0;
+			if (d && d.parentNode == document.documentElement) {
+				f2cm();
+				return !0
+			};
+			var T = setInterval(function() {
+				if (document.readyState == "loading") return;
+				if (document.querySelectorAll("#pgour").length > 1 || document.querySelectorAll("#cop").length > 1 || document.querySelectorAll("#tcss").length > 1) {
+					clearInterval(T);
+					f2cm()
+				} else if (++n > 20) {
+					clearInterval(T)
+				}
+			}, 500);
+			return !1
+		};
+		if (f2c()) return !1;
 		/* Страница 429 (слишком много запросов): вернуть true — расширение её не трогает: разбирать нечего, а его
 		   запросы только продлили бы отказ. Проверка стоит до вставки своих элементов в страницу.
 		   Галочка «Перезагружать страницу при ошибке 429» добавляет сообщение и перезагрузку, не во фреймах.
@@ -206,6 +256,9 @@ typeof(acsst) == "undefined" && (acsst = []);
 				b, a = l.bbg;
 			l.ncb == "true" && (c += "input[type=checkbox], input[type=radio]{-webkit-appearance:auto!important;appearance:auto!important;height:auto!important;width:auto!important;background:none!important;border:0!important;border-radius:0!important}input[type=checkbox]:after, input[type=radio]:after{display:none!important}");
 			l.gnav == "true" && (c += "#first, #prev, #next, #lastp{background:linear-gradient(#e4e4e4, #d4d4d4)!important;color:#444!important}#first:hover, #prev:hover, #next:hover, #lastp:hover{background:linear-gradient(#fafafa, #ccc)!important;color:#000!important}");
+			/* Без галочки gnav кнопки страниц фиолетовые и синие (Ru-Board.css), а общий цвет текста кнопок там тёмный. На стилях 4–6
+			   у кнопок свой фон; цвета кнопок, выбранные в настройках, главнее. */
+			l.gnav != "true" && !a && !l.bcol && !(+l.acss > 3) && (c += "#first, #prev, #next, #lastp{color:#fff!important}#first:hover, #prev:hover{color:#551a8b!important}#next:hover, #lastp:hover{color:#004bc0!important}");
 			if (a) {
 				c += "input[type=submit], a img, a.tpc:visited, a.tpc:link, input.button {background: linear-gradient(to bottom, rgba(250,250,250,.3) 1%, rgba(50,50,50,.2) 10%)!important;background-color: " + a + "!important}input[type=submit]:hover, a img:hover, a.tpc:hover, input.button:hover {background:linear-gradient(to bottom, rgba(255,255,255,.3) 10%, rgba(0,0,0,.2) 60%, rgba(255,255,155,1) 100%)!important;background-color: " + a + "!important;border: solid 1px #00f;transition: .1s}input[type=submit]:active, a img:active, a.tpc:active {background:linear-gradient(to bottom, rgba(0,0,0,.3) 10%, rgba(255,255,255,.3) 100%);background-color: " + a + "}"
 			};
@@ -3685,13 +3738,13 @@ typeof(acsst) == "undefined" && (acsst = []);
 										return EXS.indexOf(k) > -1 || /^(gour\d+t?|c?ujs\d+|status&.+)$/.test(k) ? 2 : 0
 									};
 
-									/* t: 0 — всё хранилище, 1 — темы, 2 — настройки; n — имя файла */
+									/* t: 0 — всё хранилище, кроме копии данных окна расширения (у него свой экспорт), 1 — темы, 2 — настройки; n — имя файла */
 									function exf(t, n) {
 										var o = {},
 											b = "";
 										for (var i = 0; i < l.length; i++) {
 											var k = l.key(i);
-											if (t && exk(k) != t) continue;
+											if (t ? exk(k) != t : k == "back" || k == "tback") continue;
 											o[k] = l.getItem(k);
 											t != 1 && o[k].length > 1E5 && (b += "\n" + k + " — " + o[k].length)
 										};
@@ -4820,7 +4873,10 @@ typeof(acsst) == "undefined" && (acsst = []);
 											   форум отдаёт страницы с no-store, первый запрос уже был с теми же куками. */
 											if (l.tbg2) {
 												chrome.storage.local.set({
-													"backup": JSON.stringify(l)
+													/* без копии данных фона: иначе копия окажется внутри копии */
+													"backup": JSON.stringify(l, function(k, v) {
+														return k == "back" || k == "tback" ? void 0 : v
+													})
 												})
 											}
 										}, 1500)

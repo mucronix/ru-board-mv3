@@ -399,11 +399,11 @@
 			};
 			if (t.id == "loadt") {
 				if (tload.value != "") {
-					var t = tload.value.split("**");
-					for (var i = 0; i < t.length; i++) {
-						l[t[i].split("*")[0]] = t[i].replace(/^\*/, "").replace(t[i].split("*")[0], "").replace(/^\*/, "")
-					};
-					alert("Готово!")
+					var t = rbbk(tload.value);
+					t.r.forEach(function(a) {
+						l[a[0]] = a[1]
+					});
+					alert(t.ok ? "Готово!" : "Загружено не всё: часть файла разобрать не удалось, взято то, что стоит до неё")
 				}
 			};
 			t.id == "wo" && wow();

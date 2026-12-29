@@ -5,6 +5,10 @@
 		cp = 0,
 		roe = "runtime",
 		Os = "http://forum.ru-board.com/";
+	/* чужие копии: в наш фон могли попасть при загрузке старой копии или файла */
+	["backup", "back", "tback"].forEach(function(k) {
+		l.removeItem(k)
+	});
 	C.action.setBadgeBackgroundColor({
 		color: "#00AFAC"
 	});
@@ -168,7 +172,7 @@
 		if (r.back) {
 			var a = "";
 			for (var i = 0; i < l.length; i++) {
-				if (!!l.key(i) && l.key(i) != "his" && l.key(i) != "bk.topics" && l.key(i) != "bk.align") {
+				if (!!l.key(i) && !RBSK.test(l.key(i))) {
 					a += l.key(i) + "*" + (l[l.key(i)] || " ") + "**"
 				}
 			};
@@ -193,13 +197,9 @@
 			}
 		};
 		if (r.okcomback) {
-			var b = !0,
-				c = r.okcomback.split("**");
-			if (b) {
-				for (var i = 0; i < c.length; i++) {
-					l[c[i].split("*")[0]] = c[i].replace(/^\*/, "").replace(c[i].split("*")[0], "").replace(/^\*/, "")
-				}
-			}
+			rbbk(r.okcomback).r.forEach(function(a) {
+				l[a[0]] = a[1]
+			})
 		};
 		if (r.pls) {
 			plays_mess(r.pls, l.sr)
